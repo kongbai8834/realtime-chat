@@ -1,0 +1,20 @@
+# 编译产物
+chat.exe
+chat
+chat-riscv64
+*.exe
+
+# Go 构建缓存（构建时临时设置，不应提交）
+.gocache/
+.gotmp/
+
+# 编辑器 / 系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 日志与本地配置
+*.log
+.env
+config.local.*

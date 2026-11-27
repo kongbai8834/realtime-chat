@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Go 实时聊天室</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262b35; --ink:#e6e9ef; --muted:#8b93a1; --accent:#3b82f6; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    display: flex; justify-content: center; padding: 24px;
+  }
+  .app { width: 100%; max-width: 760px; display: flex; flex-direction: column; height: 82vh; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  h1 { font-size: 16px; font-weight: 600; margin: 0; letter-spacing: .05em; }
+  #status { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  #dot { width: 8px; height: 8px; border-radius: 50%; background: #6b7280; }
+  #dot.on { background: #22c55e; }
+  #log {
+    flex: 1; overflow-y: auto; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 14px; font-size: 14px; line-height: 1.6;
+  }
+  .row { margin-bottom: 8px; }
+  .who { color: var(--accent); font-size: 12px; margin-right: 6px; }
+  .sys { color: var(--muted); font-size: 12px; font-style: italic; }
+  .me .who { color: #22c55e; }
+  form { display: flex; gap: 8px; margin-top: 10px; }
+  input {
+    flex: 1; padding: 11px 14px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--ink); font-size: 14px; outline: none;
+  }
+  input:focus { border-color: var(--accent); }
+  button {
+    padding: 11px 20px; border: 0; border-radius: 8px; background: var(--accent);
+    color: #fff; font-size: 14px; cursor: pointer;
+  }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Go 实时聊天室</h1>
+    <div id="status"><span id="dot"></span><span id="state">连接中…</span></div>
+  </header>
+  <div id="log"></div>
+  <form id="form">
+    <input id="msg" placeholder="输入消息，回车发送" autocomplete="off" disabled>
+    <button id="send" type="submit" disabled>发送</button>
+  </form>
+</div>
+
+<script>
+  const log = document.getElementById('log');
+  const dot = document.getElementById('dot');
+  const state = document.getElementById('state');
+  const form = document.getElementById('form');
+  const input = document.getElementById('msg');
+  const send = document.getElementById('send');
+
+  let socket = null;
+  let myId = '';
+
+  function append(html, cls) {
+    const row = document.createElement('div');
+    row.className = 'row' + (cls ? ' ' + cls : '');
+    row.innerHTML = html;
+    log.appendChild(row);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function connect() {
+    const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    socket = new WebSocket(proto + location.host + '/ws');
+
+    socket.onopen = () => {
+      dot.classList.add('on');
+      state.textContent = '已连接';
+      input.disabled = false;
+      send.disabled = false;
+      input.focus();
+    };
+
+    socket.onmessage = (evt) => {
+      let data;
+      try { data = JSON.parse(evt.data); } catch (e) { return; }
+
+      // 服务端系统广播以 "/" 开头
+      if (data.content && data.content.indexOf('/') === 0) {
+        append('<span class="sys">' + data.content.slice(1) + '</span>');
+        return;
+      }
+      // 第一条带 sender 的消息用来记录自己的 id
+      if (data.sender && !myId) { myId = data.sender; }
+      const isMe = data.sender && data.sender === myId;
+      const who = isMe ? '我' : (data.sender || '').slice(0, 8);
+      append('<span class="who">' + who + '</span>' + escapeHtml(data.content || ''), isMe ? 'me' : '');
+    };
+
+    socket.onclose = () => {
+      dot.classList.remove('on');
+      state.textContent = '已断开，3 秒后重连…';
+      input.disabled = true;
+      send.disabled = true;
+      setTimeout(connect, 3000);
+    };
+
+    socket.onerror = () => { state.textContent = '连接出错'; };
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, (c) => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+    ));
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text || !socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(text);
+    input.value = '';
+    input.focus();
+  });
+
+  connect();
+</script>
+</body>
+</html>
