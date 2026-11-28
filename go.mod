@@ -1,4 +1,4 @@
-module realtime-chat
+module github.com/kongbai8834/realtime-chat
 
 go 1.27.1
 
